@@ -1883,3 +1883,58 @@ function gradeRule(q,a){
 base.grade=function(q,a){const old=prior(q,a);const r=gradeRule(q,a);if(!r||(r.cap&&(rank[old.level]??0)<=(rank[r.level]??0))||(!r.hard&&(rank[r.level]??0)<=(rank[old.level]??0)))return old; const passed=r.level==='pass';return {...old,source:'log-tuned-rule-20261130',version,level:r.level,passed,count:passed?1:0,total:1,required:1,concepts:[{label:r.label,met:passed,score:passed?1:0,matchedTokens:[],matchedTerm:null}],orderOK:true,confidence:passed?.9:.65,feedback:passed?'The required key idea was recognized.':'Review the expected answer and correct the missing or inaccurate concept.',reviewRecommended:!passed,logTuned:true};};
 base.version=version;base.__logTune20261130=true;global.FAA_GRADER=base;
 })(window);
+(function(global){
+'use strict';
+const base=global.FAA_GRADER;
+if(!base||typeof base.grade!=='function'||base.__logTune20261130b)return;
+const prior=base.grade.bind(base), version='5.11-log-tuned-20261130b';
+const rank={fail:0,almost:1,pass:2};
+function rule(q,a){
+ const raw=String(a??'').toLowerCase();
+ const n=raw.replace(/[’]/g,"'").replace(/[–—]/g,'-').replace(/\bthermplastic\b/g,'thermoplastic').replace(/\bunfiltired\b/g,'unfiltered').replace(/\bcarbutor\b/g,'carburetor').replace(/\bsignificantky\b/g,'significantly').replace(/\s+/g,' ').trim();
+ const t=r=>r.test(n), pass=label=>({level:'pass',label}), partial=label=>({level:'almost',label}), cap=(label,level='almost')=>({level,label,cap:true});
+ const neg=t(/\b(?:not|never|cannot|can't|don't|doesn't|no)\b/);
+ switch(q?.id){
+ case 'GEN-CH13-Q004': {
+  // A conditional stop after unsuccessful cranking is not a contradiction.
+  const start=t(/\b(?:keep|continue)\s+crank\w*\b/), condition=t(/\b(?:if|when)\b.{0,50}\b(?:doesn't work|does not work|doesn't start|does not start|fails? to start|fire persists|fire continues|unsuccessful)\b/), stop=t(/\b(?:stop|discontinue|cease|abort)\b.{0,25}\b(?:crank\w*|start\w*|attempt)\b/), extinguish=t(/\b(?:use|utilize|apply|with)\b.{0,35}\b(?:suitable |appropriate )?fire extinguisher\b/);
+  if(start&&condition&&stop&&extinguish&&!t(/^(?:stop|discontinue|never crank|do not crank)/))return pass('Continue cranking; if unsuccessful and fire persists, discontinue start and extinguish fire');break;}
+ case 'GEN-CH15-Q018': if(!neg&&t(/\b(?:contact|reach out to|call|consult|ask|notify)\b.{0,30}\b(?:fsdo|flight standards district office)\b/))return pass('Contact the local FAA office/FSDO');break;
+ case 'GEN-CH10-Q010': if(!neg&&t(/\b(?:damage|damages|damaged|cut|crack)\b.{0,20}\b(?:flar(?:e|ing)|sealing surface)\b/))return pass('Damage the flare or sealing surface');break;
+ case 'GEN-CH10-Q015': {
+  const inside=t(/\b(?:inner|inside|internal) diameter\b|\bi\.?d\.?\b/), increment=t(/\b1\s*\/\s*16(?:th[s]?)?\b|\bone sixteenth\b/);
+  if(t(/\b(?:outer|outside|external) diameter\b/))return cap('Hose size uses inside diameter, not outside diameter',inside?'almost':'fail');
+  if(inside&&increment&&!neg)return pass('Inside diameter in 1/16-inch increments');if(inside&&!neg)return partial('Include the 1/16-inch increments');break;}
+ case 'GEN-CH10-Q004': if(!neg&&t(/\b(?:seal|sealing)\b/)&&t(/\b(?:tight\w*|compress\w*|draw\w*|press\w*)\b/)&&!t(/\b(?:protect|prevents?)\b.{0,18}\bthread\b/))return t(/\b(?:flare|flaring|nut|male fitting)\b/)?pass('Sleeve helps draw the flare against the fitting to make a tight seal'):partial('Explain that the sleeve presses the flare against the fitting to seal');break;
+ case 'GEN-CH10-Q016': if(t(/\b(?:wall|walls|wall thickness)\b.{0,30}\b(?:isn't|aren't|is not|are not|not)\s+(?:damaged|fractured|reduced|thinned)\b/)||t(/\b(?:avoid|prevent|do not|don't)\b.{0,30}\b(?:damag\w*|fractur\w*|thinn\w*|reduc\w*)\b.{0,30}\b(?:wall|walls|wall thickness)\b/))return pass('Preserve tubing wall thickness and prevent damage');break;
+ case 'GEN-CH11-Q008': if(!neg&&t(/\bmagnetiz\w*\b/)&&t(/\b(?:ferrous|ferromagnetic|magnetic)\s+(?:material|particles)\b/)&&t(/\b(?:observe|inspect|interpret|look for)\b/))return pass('Magnetize, apply magnetic particles and observe indications');break;
+ case 'GEN-CH11-Q006': if(t(/\b(?:uneven|varying|inconsistent|irregular|poor)\s+(?:levels of\s+)?penetration\b/))return partial('Also identify rough, irregular or improperly feathered edges');break;
+ case 'GEN-CH07-Q002': {
+  if(t(/thermoplastic\w*.{0,35}(?:cannot|can't|can not)\s+be\s+(?:reheated|reshaped|remelted)/)||t(/thermoset\w*.{0,20}\bcan\s+be\s+(?:reheated|reshaped|remelted)/))return cap('Thermosets do not soften for reshaping; thermoplastics do','fail');
+  if(t(/thermoset\w*.{0,45}(?:permanent shape|can't be reheated|cannot be reheated|does not soften).{0,30}(?:and|while|whereas|but)\s+thermoplastic\w*.{0,30}(?:can be heated and reshaped|can be reheated|can\b|soften)/))return pass('Permanent thermoset versus heat-reshapeable thermoplastic');break;}
+ case 'GEN-CH07-Q007': if(!neg&&t(/\b(?:evenly|uniformly)\s+proportion\w*\b/)&&t(/\b(?:uniform impregnation|matrix|resin|hardener)\b/))return pass('Uniform resin impregnation or correct matrix proportions');if(t(/^it is evenly proportioned out\.?$/))return partial('Specify the resin/matrix or resin-to-hardener proportions');break;
+ case 'GEN-CH01-Q008': if(/^\s*:\s*(?:or|and|,)\s*\/\s*$/.test(raw)||/^\s*\/\s*(?:or|and|,)\s*:\s*$/.test(raw))return pass('Colon notation and fraction notation');break;
+ case 'GEN-CH06-Q008': if(!neg&&t(/\bmoment\s*(?:\/|divided by|over)\s*weight\b/)&&t(/\bmeasur\w*\b.{0,35}\bdatum\b/))return pass('Measure from datum or calculate arm as moment divided by weight');break;
+ case 'GEN-CH05-Q005': if(!neg&&t(/\b(?:3d|three dimensional)\b/)&&t(/\b(?:2d|two dimensional)\b/)&&t(/\bviews?\b.{0,30}\b(?:each side|different sides)\b/))return pass('Represent a three-dimensional object using separate two-dimensional views');break;
+ case 'GEN-CH09-Q004': if(!neg&&t(/\b(?:keep|maintain)\b.{0,20}\btorque\b.{0,15}\bwithin spec(?:ification)?s?\b/))return pass('Maintain torque accuracy within specification');break;
+ case 'GEN-CH07-Q001': if(!neg&&t(/\b(?:cold working|working.{0,12}cold)\b/))return pass('Cold work the metal');break;
+ case 'GEN-CH06-Q004': if(t(/\b(?:remove|subtract)\b.{0,30}\b(?:radio|equipment|added item)\b.{0,15}\bweight\b/))return cap('Add the installed equipment weight and calculate the new CG','fail');break;
+ case 'GEN-CH13-Q008': {
+  if(!neg&&t(/\b(?:engine heat|temperature|egt|tit)\b.{0,25}\b(?:too high|too rapidly|exceeds? (?:the )?limit|above (?:the )?limit)\b/))return pass('Excessive or rapidly rising engine temperature during start');
+  if(t(/\brich\b/)&&!t(/\b(?:heat|temperature|egt|tit|overheat\w*)\b/))return cap('Explain the excessive temperature rise, not only a rich mixture');break;}
+ case 'GEN-CH13-Q016': {
+  const aircraft=t(/\b(?:aircraft|airplane)\b/), unit=t(/\b(?:refuel\w*|refuil\w*|fueling unit|fuel truck)\b/), ground=t(/\b(?:ground\w*|bond\w*)\b/), fuel=t(/\b(?:right|correct|proper|approved) fuel\b/), protection=t(/\b(?:protect\w*|prevent|avoid)\b/)&&t(/\b(?:hose|nozzle|surface)\w*\b/)&&t(/\b(?:damage|surface|structure|aircraft|airplane)\b/);
+  if(ground&&aircraft&&unit&&!neg&&!(fuel&&protection))return cap('Also identify correct fuel and protect the aircraft surfaces from hose/nozzle damage');
+  break;}
+
+ case 'GEN-CH14-Q007': if(t(/^(?:the )?a\.?d\.?$/))return pass('Compliance time is specified in the AD');break;
+ case 'ASA-P-J-K-015': if(!neg&&t(/^(?:the )?(?:engine )?rpms?\s+(?:lowers?|drops?|decreases?|falls?|goes down)\.?$/))return pass('Engine RPM decreases');break;
+ case 'ASA-P-J-K-016': if(t(/\b(?:air|airflow)\b.{0,20}\b(?:unfiltered|not filtered)\b/)&&!t(/\b(?:not|never) unfiltered\b/))return pass('Carburetor heat supplies unfiltered air');break;
+ case 'ASA-P-J-K-017': if(!neg&&t(/\bfuel inject\w*\b/)&&t(/\bhot cylinder\b/)&&t(/\bventuri\b/)&&t(/\btemperature\b.{0,40}\b(?:drops?|decreas\w*)\b/))return pass('Fuel is introduced near the hot cylinder; carburetor venturi causes cooling');break;
+ case 'ASA-P-G-K-019': if(!neg&&t(/\boil\b/)&&t(/\bsample\b/)&&t(/\blab(?:oratory)?\b/)&&t(/\bmetal\b/)&&t(/\bwear\w*\b/))return t(/\b(?:regular|periodic|intervals|trend|series|successive)\b/)?pass('Periodic oil samples analyzed for metal wear trends'):partial('Include repeated samples at regular intervals to establish wear trends');break;
+ }
+ return null;
+}
+base.grade=function(q,a){const old=prior(q,a), r=rule(q,a);if(!r)return old;const before=rank[old.level]??0, after=rank[r.level];if(r.cap?after>=before:after<=before)return old;const passed=r.level==='pass';return {...old,version,source:'log-tuned-rule-20261130b',level:r.level,passed,count:passed?1:0,total:1,required:1,concepts:[{label:r.label,met:passed,score:passed?1:0,matchedTokens:[],matchedTerm:null}],feedback:passed?'The required key ideas were recognized.':r.level==='almost'?'Your answer is close. Add or clarify the missing key idea.':'Review the expected answer and try again using the key technical ideas.',reviewRecommended:!passed,logTuned:true};};
+base.version=version;base.__logTune20261130b=true;
+})(window);

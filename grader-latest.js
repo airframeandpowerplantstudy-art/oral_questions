@@ -1794,3 +1794,92 @@ base.version='5.9-log-tuned-20261124';
 base.__logTune20261124=true;
 global.FAA_GRADER=base;
 })(window);
+(function(global){
+'use strict';
+const base=global.FAA_GRADER;
+if(!base||typeof base.grade!=='function'||base.__logTune20261130)return;
+const prior=base.grade.bind(base), version='5.10-log-tuned-20261130';
+const rank={fail:0,almost:1,pass:2};
+function normalize(s){return String(s??'').toLowerCase().normalize('NFKC').replace(/[’]/g,"'").replace(/[–—]/g,'-').replace(/π/g,'pi').replace(/[×*]/g,' x ').replace(/²/g,' squared ').replace(/\b(?:fahrenhiet|farenheight|farenehight|farenheit)\b/g,'fahrenheit').replace(/\b(?:critcal|criticial)\b/g,'critical').replace(/\bexeeds\b/g,'exceeds').replace(/\b(?:seprates|seperates)\b/g,'separates').replace(/\b(?:thermopastic|thermoplasic)\b/g,'thermoplastic').replace(/\b(?:soruce|soource)\b/g,'source').replace(/\b(?:lentgh)\b/g,'length').replace(/\bwidith\b/g,'width').replace(/\b(?:plumbob)\b/g,'plumb bob').replace(/\b(?:auto roation|autorotoation|auto rotation)\b/g,'autorotation').replace(/\b(?:pye|pie)\b/g,'pi').replace(/\b(?:sqaured|squred)\b/g,'squared').replace(/[^a-z0-9.%/+=^\s-]/g,' ').replace(/\s+/g,' ').trim()}
+function gradeRule(q,a){
+ const n=normalize(a), raw=String(a??'').toLowerCase();
+ const t=r=>r.test(n), yes=(label)=>({level:'pass',label,hard:false}), no=(label)=>({level:'fail',label,hard:true}), close=(label)=>({level:'almost',label,hard:true});
+ const neg=t(/\b(?:not|never|cannot|can t|doesn t|does not|don t)\b/);
+ // Do not relax unrelated questions. These rules are keyed to stable bank IDs.
+ switch(q?.id){
+ case 'GEN-CH02-Q008': {
+  const heat=t(/\bheat\b/), water=t(/\b(?:1|one)\s*(?:lb[s]?|pound[s]?)\b.{0,12}\bwater\b/), delta=t(/\b(?:by|through)\s*(?:1|one)\s*(?:degree[s]?\s*)?(?:f\b|fahrenheit\b)/)||t(/\b(?:change|raise|lower|increase|decrease).{0,65}\b(?:1|one)\s*(?:degree[s]?\s*)?(?:f\b|fahrenheit\b)/)&&!t(/\bto\s*(?:1|one)\s*(?:degree[s]?\s*)?(?:f\b|fahrenheit\b)/);
+  if(heat&&water&&delta&&!neg)return yes('Heat required to change one pound of water by one degree Fahrenheit');
+  if(t(/\b(?:amount of time|rate at which)\b/))return no('Heat energy, not time or rate');
+  break; }
+ case 'GEN-CH02-Q022': if(t(/\b(?:exceed\w*|above|beyond|greater than)\b.{0,32}\bcritical\b.{0,24}\bangle of attack\b|\bcritical angle of attack\b.{0,20}\b(?:exceed\w*|surpass\w*)\b/)&&!neg)return yes('Exceeds the critical angle of attack');break;
+ case 'GEN-CH02-Q023':{
+  // Explicit reversed trends must not be rescued by unrelated increase/decrease words.
+  const bad=raw.split(/[,;\n]|\band\b/).some(part=>{const z=normalize(part);return /^(?:an? )?(?:decreas\w*|reduc\w*|less|lower)\s+(?:in |of )?(?:drag|lift)\b|^(?:an? )?(?:increas\w*|higher)\s+(?:in |of )?stall speed\b|\b(?:drag|lift)\s+(?:is\s+)?(?:decreas\w*|reduc\w*|less|lower)\b|\bstall speed\s+(?:is\s+)?(?:increas\w*|higher)\b/.test(z)&& !/^(?:increase|increased) (?:drag|lift) reduc\w* stall speed/.test(z);});
+  if(bad)return {level:'almost',label:'Correct trends: lift and drag increase; stall speed decreases',hard:true,cap:true};break;}
+ case 'GEN-CH07-Q002': {
+  const contrast=t(/thermoset\w*.{0,65}(?:does not|cannot|can t|doesn t).{0,30}(?:pliable|soft|reshap\w*|reform\w*|melt).{0,25}(?:heat\w*|when heated).{0,30}(?:while|but|whereas) thermoplastic\w*.{0,40}(?:does|can)/);
+  const reverse=t(/thermoset\w*.{0,30}(?:can be reheated|can be reshaped|becomes soft)/);
+  if(contrast&&!reverse&&!t(/thermoplastic\w*.{0,25}(?:cannot|can t|does not)\b/))return yes('Thermosets do not soften with heat; thermoplastics do');break;}
+ case 'GEN-CH07-Q003':{
+  const clauses=raw.split(/[\n;]|\bwhile\b|\bwhereas\b/).map(normalize);
+  if(clauses.some(z=>/thermoset\w*.{0,100}(?:composit|matrix)/.test(z))&&clauses.some(z=>/thermoplastic\w*.{0,100}(?:window|windshield)/.test(z)))return yes('Thermoset composite matrix; thermoplastic windows and windshields');break;}
+ case 'GEN-CH01-Q006': if(!neg&&!t(/\b(?:left|divide by 100|divided by 100|decimal then divide)\b/)&&t(/\b(?:convert|covert|change).{0,35}\bdecimal\b|\b(?:divide|dividing).{0,35}\bnumerator\b.{0,35}\b(?:denominator|denonmiator)\b/)&&t(/\b(?:multiply|times|multiple)\s*(?:it\s*)?(?:by\s*)?100\b|\b(?:two|2)\s*(?:places|spaces)\s*(?:to the\s*)?right\b/))return yes('Convert to decimal, then multiply by 100');break;
+ case 'ASA-G-A-K-013': if(t(/^(?:it\s+|current\s+|the current\s+)?increas(?:e|es|ed)$/))return yes('Current increases');if(t(/^(?:the )?(?:current|it)\s+decreas\w*$/))return no('Current increases');break;
+ case 'GEN-CH03-Q007': if(!neg&&t(/\b(?:source|supply|battery)\b/)&&t(/\b(?:wire[s]?|conductor[s]?|conducting path|path|means to carry)\b/)&&t(/\b(?:load|resistance|lamp|bulb)\b/))return yes('Source, conducting path, and load');break;
+ case 'GEN-CH03-Q016': if(!neg&&t(/\b(?:oppos\w*|resist\w*)\b.{0,20}\bchang\w*\b.{0,35}\bcurrent\b/))return yes('Inductance opposes changes in current');break;
+ case 'GEN-CH01-Q012': if(t(/^(?:using |convert(?:ing)? (?:them |the numbers )?into )?scient(?:i|if|f)ic notations?$/)||t(/^(?:using |convert(?:ing)? (?:them |the numbers )?into )?scientfic notations?$/))return yes('Scientific notation (the method requested)');break;
+ case 'GEN-CH02-Q027': if(!neg&&t(/\b(?:opposing force|opposition|resistance)\b/)&&t(/\b(?:objects?|surfaces?)\b/)&&t(/\b(?:touch\w*|contact|relative motion|rubbing)\b/)&&(!t(/\bresistance\b/)||t(/\b(?:motion|mov\w*|rub\w*)\b/)))return yes('Opposing force between contacting surfaces');break;
+ case 'GEN-CH01-Q014':{
+  const c=n.replace(/\s/g,'');if(/(?:l|length)x(?:w|width)x(?:h|height)/.test(c))return close('Rectangle area is length × width, not volume');
+  const rect=t(/\blength\s*(?:x|times|multiplied by)\s*(?:width|height)\b/)||/(?:l)x(?:w|width)/.test(c);
+  const tri=t(/\b(?:base|b)\s*(?:x|times)\s*(?:height|h)\s*(?:(?:divided by|\/)\s*2\b|(?:x|times)\s*1\/2\b)/)||t(/\b(?:one half|1\/2)\s*(?:x|times)?\s*(?:base|b)\s*(?:x|times|and)\s*(?:height|h)\b/);
+  if(rect&&tri&&!neg&&!t(/\b(?:rectangle|rect)\s*[^.]{0,20}\bvolume\b/))return yes('Rectangle L×W; triangle ½×B×H');break;}
+ case 'GEN-CH01-Q013': if(t(/^(?:10|ten)\s*(?:\^|to\s+(?:the\s+)?(?:power of\s+)?)\s*(?:5(?:th)?|five|fifth)(?:\s+power)?$/))return yes('10 to the fifth power');break;
+ case 'GEN-CH01-Q017':{
+  const c=n.replace(/\s/g,''); if(/^(?:a=)?(?:pi|3\.14(?:16)?)x?(?:r|radius)(?:\^?2|squared|square)$/.test(c)||/^(?:a=)?(?:pi|3\.14(?:16)?)times(?:the)?(?:r|radius)(?:squared|square|\^?2)$/.test(c))return yes('π × radius squared');break;}
+ case 'GEN-CH13-Q013': if(!neg&&t(/\b(?:manufacturer|manufacture)\b/)&&t(/\b(?:approved|approval|permission|allowed|authorized|limitations|specified limits)\b/)&&!t(/\b(?:unlimited|always|any amount)\b/))return yes('Only as permitted by the engine manufacturer');break;
+ case 'GEN-CH14-Q037': if(!neg&&t(/\b(?:suspend\w*|suspension|revok\w*|revocation)\b/)&&t(/\b(?:licen[cs]e[s]?|certificat\w*|certifications?)\b/)&&!t(/\b(?:one year|1 year|jail)\b/))return yes('Certificate suspension or revocation');break;
+ case 'GEN-CH09-Q004': if(!neg&&t(/\b(?:ensure|maintain|preserve|keep|reliev\w*|releas\w*|reduc\w*)\b/)&&t(/\b(?:calibration|accuracy|spring tension|spring stress)\b/))return yes('Relieve spring tension or maintain calibration/accuracy');break;
+ case 'GEN-CH15-Q008': if(t(/\b(?:6|six)\s*months?\b.{0,50}\b(?:24|twenty four)\s*(?:calendar\s*)?months?\b/)&&!neg)return yes('Six months of qualifying experience in the previous 24 months');break;
+ case 'GEN-CH03-Q011': if(t(/^(?:70\s*(?:degrees?\s*)?f?\s*(?:and|to|-|,)\s*90\s*(?:degrees?\s*)?f?|70\s*f?\s+90\s*f?)$/))return yes('70°F and 90°F (the two boundaries requested)');break;
+ case 'GEN-CH02-Q007': if(t(/^yes\s*(?:and\s*)?(?:gas|gases)(?:\s+(?:is|are)\s+affected\s+most)?$/))return yes('All three are affected; gas most');break;
+ case 'GEN-CH02-Q026':{
+  const down='down(?:ward[s]?)?',up='up(?:ward[s]?)?';
+  const wrong=new RegExp('normal.{0,35}\\b'+up+'\\b.{0,35}autorotation.{0,35}\\b'+down+'\\b');
+  if(wrong.test(n))return no('Normal flight: downward; autorotation: upward');
+  if(!neg&&(new RegExp('\\b'+down+'\\b.{0,45}\\b'+up+'\\b').test(n)&&t(/autorotation|normal|instead|swap|then/))&&!t(/autorotation.{0,20}downward/))return yes('Airflow changes from downward to upward');break;}
+ case 'GEN-CH05-Q006': if(!neg&&t(/\b(?:simplif\w*|abbreviat\w*|shorthand)\b/)&&t(/\b(?:space|drawing|room)\b/))return yes('Symbols simplify drawings and save space');break;
+ case 'GEN-CH12-Q001': if(!neg&&t(/\byes\b/)&&t(/\b(?:part|far|cfr)\s*43\b/)&&t(/\bappendix\s*d\b/))return yes('Yes; Part 43 Appendix D');break;
+ case 'GEN-CH02-Q024': if(!neg&&t(/\b(?:energiz\w*|reenergiz\w*)\b.{0,30}\bboundary layer\b/))return yes('Energizes boundary layer to delay flow separation');break;
+ case 'GEN-CH10-Q014': if(t(/\b(?:identification|lay) line\b.{0,30}\b(?:not been twisted|not twisted|straight)\b/))return yes('Lay line is straight, not twisted');break;
+ case 'GEN-CH14-Q036': if(!neg&&t(/\b(?:leave\w*|lift\w* off|takeoff|takes off)\b.{0,45}\b(?:land\w*|touch\w* down)\b/))return yes('From leaving the surface to the next landing');break;
+ case 'GEN-CH13-Q015': if(!neg&&t(/\bavgas\b/)&&t(/\bfuel\s+(?:grade|rating)\b|\b(?:grade|octane)\b/))return yes('AVGAS and fuel grade');break;
+ case 'GEN-CH06-Q018': if(!neg&&t(/\btcds\b|type certificate data sheet/)&&t(/\bplumb bob\b|\bspirit level\b/))return yes('TCDS and a valid leveling method');break;
+ case 'GEN-CH05-Q010': if(!neg&&t(/allowance.{0,35}(?:intentional|intended) difference.{0,25}mating parts/)&&t(/tolerance.{0,25}permitted variation.{0,25}(?:size|dimension)/))return yes('Allowance: intentional fit difference; tolerance: permitted dimensional variation');break;
+ case 'GEN-CH08-Q004': if(t(/^(?:raised\s+)?(?:cross|asterisk)(?:\s+(?:or|and)\s+(?:cross|asterisk))?(?:\s+bolts?)?$/))return yes('Raised cross or asterisk bolt-head code');break;
+ case 'GEN-CH09-Q003': if(t(/^(?:a\s+)?t\s*g(?:au|ua)ges?$/))return yes('Telescoping (T) gauge, used with an outside micrometer');break;
+ case 'GEN-CH14-Q031': if(!neg&&t(/\b(?:maintenance log|logbook|log book|maintenance record)\b/)&&t(/\b(?:entry|list)\b/)&&t(/\b(?:discrepanc\w*|defects?|problems)\b/))return yes('Maintenance record entry and discrepancy list');break;
+ case 'GEN-CH15-Q009': if(t(/\b(?:approv\w*|sign off)\b/)&&t(/\b(?:within their ratings|within (?:the|their|his|her) ratings?|rated for|within their authority)\b/)&&!t(/\b(?:annual|major)\b(?!.*\b(?:except|not|cannot)\b)/)&&!t(/\b(?:cannot|not allowed|never)\b/))return yes('Approval for return to service within mechanic ratings and privileges');break;
+ case 'GEN-CH11-Q001':{
+  const clean=n.search(/\bclean\w*\b/), dye=n.search(/\b(?:penetrant|penetration|dye)\b/), dwell=n.search(/\b(?:dwell|soak|wait)\b/), remove=n.search(/\b(?:remove|wipe|clean)\s+(?:the\s+)?excess\b/), dev=n.search(/\bdeveloper\b/), inspect=n.search(/\binspect\w*\b/);
+  if(clean>=0&&dye>clean&&dwell>dye&&remove>dwell&&dev>remove&&inspect>dev&&!neg)return yes('Clean, apply penetrant, dwell, remove excess, develop, inspect');
+  if(dev>=0&&remove>=0&&dev<remove||remove>=0&&dwell>=0&&remove<dwell)return close('Dwell before removing excess; apply developer after removal');break;}
+ case 'ASA-P-B-K-006': if(t(/^(?:a\s+)?(?:jet\s*cal|ejt\s*cal)(?:\s+(?:analyzer|trimmer))?$/))return yes('JetCal analyzer/trimmer');break;
+ case 'ASA-P-E-K-011': if(t(/^(?:carbon (?:dioxide|dixode)|co2)$/))return yes('Carbon dioxide (CO₂)');break;
+ case 'ASA-P-B-K-012': if(!neg&&t(/\b(?:turbine|turbien)\b.{0,25}\b(?:damage|failure|wear|dmag e)\b/))return yes('Turbine damage or loss of efficiency');break;
+ case 'ASA-P-E-K-012': if(t(/^halon(?:\s+(?:1211|1301))?$/))return yes('Halon fire extinguishing agent');break;
+ case 'ASA-P-B-K-018': if(!neg&&t(/\b(?:electric\w*|enelctircy)\b/)&&t(/\b(?:bleed air|compressed air|pneumatic)\b/))return yes('Electrical power and compressed air');break;
+ case 'ASA-P-C-K-008': if(!neg&&t(/\bmajor\s+(?:repair|alteration|modification)\b/))return yes('Major repair or alteration');break;
+ case 'ASA-P-H-K-001': if(!neg&&t(/\b(?:generates?|produces?)\s+(?:its\s+)?own\s+(?:power|electric\w*)\b/))return yes('Magneto generates its own electrical energy');break;
+ case 'ASA-P-K-K-010': if(!neg&&t(/\bbleed air\b/)&&t(/\b(?:heat|hot|warm)\b/)&&t(/\b(?:inlet|vanes|cowl)\b/))return yes('Hot compressor bleed air heats inlet components');break;
+ case 'PP-CH03-Q018': if(!neg&&t(/\brated\b.{0,15}\bspeed\b/)&&t(/\bfuel control\w*\b/))return yes('Rated speed maintained by fuel control');break;
+ case 'PP-CH14-Q003': if(t(/\b(?:time|money|resources)\b/)&&t(/\b(?:not be fixed|may not (?:fix|correct)|hide|suppress\w*)\b/))return yes('Avoid wasted resources and unresolved or hidden faults');break;
+ case 'PP-CH05-Q016': if(!neg&&t(/\bwaste\s*gate\b.{0,20}\b(?:stick\w*|malfunction\w*|fail\w*)\b/))return yes('Wastegate malfunction');break;
+ case 'ASA-P-L-K-001': if(!neg&&t(/\b(?:black|gray|grey)\b/)&&t(/\bfeather\w*\b/))return yes('Gray or black feather-shaped exhaust leak streak');break;
+ }
+ return null;
+}
+base.grade=function(q,a){const old=prior(q,a);const r=gradeRule(q,a);if(!r||(r.cap&&(rank[old.level]??0)<=(rank[r.level]??0))||(!r.hard&&(rank[r.level]??0)<=(rank[old.level]??0)))return old; const passed=r.level==='pass';return {...old,source:'log-tuned-rule-20261130',version,level:r.level,passed,count:passed?1:0,total:1,required:1,concepts:[{label:r.label,met:passed,score:passed?1:0,matchedTokens:[],matchedTerm:null}],orderOK:true,confidence:passed?.9:.65,feedback:passed?'The required key idea was recognized.':'Review the expected answer and correct the missing or inaccurate concept.',reviewRecommended:!passed,logTuned:true};};
+base.version=version;base.__logTune20261130=true;global.FAA_GRADER=base;
+})(window);
